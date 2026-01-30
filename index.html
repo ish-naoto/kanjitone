@@ -6,9 +6,10 @@ HTML('''
 <head>
 <meta charset="UTF-8">
 <title>漢字おんがくドロー</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet"> <!-- Added Noto Sans JP -->
 <style>
   body {
-    font-family: sans-serif;
+    font-family: "Noto Sans JP", sans-serif; /* Changed to Noto Sans JP */
     background: #f5f5f5;
     display: flex;
     flex-direction: column;
@@ -50,7 +51,7 @@ HTML('''
 <script>
 /* ===== 漢字データ（例） ===== */
 const kanjiByGrade = {
-  1: ["一","二","三","山","川","田","人","日","月"],
+  1: ["月","川","田","人","日","山"],
   2: ["海","語","計","食","来","思","話","電"],
   3: ["漢","意","戦","温","旅","持","暗"]
 };
@@ -87,7 +88,7 @@ function drawModelKanji() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.save();
   ctx.fillStyle = "#ddd";
-  ctx.font = "250px serif"; // Modified from 200px to 250px to make kanji larger
+  ctx.font = "250px 'Noto Sans JP', serif"; // Changed to Noto Sans JP
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(currentKanji, canvas.width / 2, canvas.height / 2 + 10);
@@ -96,7 +97,7 @@ function drawModelKanji() {
   // 判定用
   hitCtx.clearRect(0, 0, hitCanvas.width, hitCanvas.height);
   hitCtx.fillStyle = "#000";
-  hitCtx.font = "250px serif"; // Modified from 200px to 250px to make kanji larger
+  hitCtx.font = "250px 'Noto Sans JP', serif"; // Changed to Noto Sans JP
   hitCtx.textAlign = "center";
   hitCtx.textBaseline = "middle";
   hitCtx.fillText(currentKanji, hitCanvas.width / 2, hitCanvas.height / 2 + 10);
@@ -110,8 +111,19 @@ function pickRandomKanji() {
 
 /* ===== 判定 ===== */
 function isOnModel(x, y) {
-  const pixel = hitCtx.getImageData(x, y, 1, 1).data;
-  return pixel[3] > 0;
+  const radius = 3; // pixels, adjust for desired forgiveness
+  for (let i = -radius; i <= radius; i++) {
+    for (let j = -radius; j <= radius; j++) {
+      // Ensure coordinates are within canvas bounds
+      const checkX = Math.max(0, Math.min(canvas.width - 1, x + i));
+      const checkY = Math.max(0, Math.min(canvas.height - 1, y + j));
+      const pixel = hitCtx.getImageData(checkX, checkY, 1, 1).data;
+      if (pixel[3] > 0) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 /* ===== ノイズ ===== */
@@ -149,7 +161,7 @@ function startSound(x, y) {
   gain.gain.value = 0.2;
 
   createNoise();
-  
+
   const now = audioCtx.currentTime;
   const initialFrequency = 50; // Start very low for the 'nyaa' effect
   const targetFrequency = 200 + (x / canvas.width) * 800; // Original starting frequency
@@ -179,7 +191,7 @@ function updateSound(x, y) {
   );
 
   filter.frequency.setTargetAtTime(
-    300 + (1 - ny) * 8000, 
+    300 + (1 - ny) * 8000,
     audioCtx.currentTime,
     0.01
   );
