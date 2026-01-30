@@ -87,7 +87,7 @@ function drawModelKanji() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.save();
   ctx.fillStyle = "#ddd";
-  ctx.font = "200px serif";
+  ctx.font = "250px serif"; // Modified from 200px to 250px to make kanji larger
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(currentKanji, canvas.width / 2, canvas.height / 2 + 10);
@@ -96,7 +96,7 @@ function drawModelKanji() {
   // 判定用
   hitCtx.clearRect(0, 0, hitCanvas.width, hitCanvas.height);
   hitCtx.fillStyle = "#000";
-  hitCtx.font = "200px serif";
+  hitCtx.font = "250px serif"; // Modified from 200px to 250px to make kanji larger
   hitCtx.textAlign = "center";
   hitCtx.textBaseline = "middle";
   hitCtx.fillText(currentKanji, hitCanvas.width / 2, hitCanvas.height / 2 + 10);
@@ -149,7 +149,20 @@ function startSound(x, y) {
   gain.gain.value = 0.2;
 
   createNoise();
-  updateSound(x, y);
+  
+  const now = audioCtx.currentTime;
+  const initialFrequency = 50; // Start very low for the 'nyaa' effect
+  const targetFrequency = 200 + (x / canvas.width) * 800; // Original starting frequency
+
+  osc.frequency.setValueAtTime(initialFrequency, now); // Set initial low frequency
+  osc.frequency.linearRampToValueAtTime(targetFrequency, now + 0.08); // Rapid ramp up over 80ms
+
+  filter.frequency.setTargetAtTime( // Keep the filter frequency update for the initial point
+    300 + (1 - (y / canvas.height)) * 8000,
+    now,
+    0.01
+  );
+
   osc.start();
 }
 
@@ -166,7 +179,7 @@ function updateSound(x, y) {
   );
 
   filter.frequency.setTargetAtTime(
-    300 + (1 - ny) * 2000,
+    300 + (1 - ny) * 8000, 
     audioCtx.currentTime,
     0.01
   );
