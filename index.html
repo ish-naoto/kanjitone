@@ -1,0 +1,235 @@
+from IPython.display import HTML
+
+HTML('''
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>漢字おんがくドロー</title>
+<style>
+  body {
+    font-family: sans-serif;
+    background: #f5f5f5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-top: 10px;
+  }
+  .controls {
+    margin: 6px 0;
+  }
+  select, button {
+    font-size: 16px;
+    padding: 6px 12px;
+    margin-right: 6px;
+  }
+  canvas {
+    background: #fff;
+    border: 2px solid #333;
+    touch-action: none;
+  }
+</style>
+</head>
+<body>
+
+<div class="controls">
+  <select id="gradeSelect">
+    <option value="1">1年</option>
+    <option value="2">2年</option>
+    <option value="3">3年</option>
+  </select>
+  <button id="nextBtn">次の漢字</button>
+</div>
+
+<canvas id="canvas" width="300" height="300"></canvas>
+
+<div class="controls">
+  <button id="clearBtn">クリア</button>
+</div>
+
+<script>
+/* ===== 漢字データ（例） ===== */
+const kanjiByGrade = {
+  1: ["一","二","三","山","川","田","人","日","月"],
+  2: ["海","語","計","食","来","思","話","電"],
+  3: ["漢","意","戦","温","旅","持","暗"]
+};
+
+let currentKanji = "";
+
+/* ===== Canvas ===== */
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+ctx.lineWidth = 6;
+ctx.lineCap = "round";
+
+/* 判定用（非表示）Canvas */
+const hitCanvas = document.createElement("canvas");
+hitCanvas.width = canvas.width;
+hitCanvas.height = canvas.height;
+const hitCtx = hitCanvas.getContext("2d");
+
+/* ===== UI ===== */
+const gradeSelect = document.getElementById("gradeSelect");
+const nextBtn = document.getElementById("nextBtn");
+const clearBtn = document.getElementById("clearBtn");
+
+/* ===== Audio ===== */
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+let osc, filter, gain;
+let noise, noiseGain;
+let drawing = false;
+
+/* ===== お手本描画 ===== */
+function drawModelKanji() {
+  // 表示用
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.save();
+  ctx.fillStyle = "#ddd";
+  ctx.font = "200px serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(currentKanji, canvas.width / 2, canvas.height / 2 + 10);
+  ctx.restore();
+
+  // 判定用
+  hitCtx.clearRect(0, 0, hitCanvas.width, hitCanvas.height);
+  hitCtx.fillStyle = "#000";
+  hitCtx.font = "200px serif";
+  hitCtx.textAlign = "center";
+  hitCtx.textBaseline = "middle";
+  hitCtx.fillText(currentKanji, hitCanvas.width / 2, hitCanvas.height / 2 + 10);
+}
+
+function pickRandomKanji() {
+  const list = kanjiByGrade[gradeSelect.value];
+  currentKanji = list[Math.floor(Math.random() * list.length)];
+  drawModelKanji();
+}
+
+/* ===== 判定 ===== */
+function isOnModel(x, y) {
+  const pixel = hitCtx.getImageData(x, y, 1, 1).data;
+  return pixel[3] > 0;
+}
+
+/* ===== ノイズ ===== */
+function createNoise() {
+  const buffer = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) {
+    data[i] = Math.random() * 2 - 1;
+  }
+  noise = audioCtx.createBufferSource();
+  noise.buffer = buffer;
+  noise.loop = true;
+
+  noiseGain = audioCtx.createGain();
+  noiseGain.gain.value = 0;
+
+  noise.connect(noiseGain);
+  noiseGain.connect(audioCtx.destination);
+  noise.start();
+}
+
+/* ===== 音 ===== */
+function startSound(x, y) {
+  osc = audioCtx.createOscillator();
+  filter = audioCtx.createBiquadFilter();
+  gain = audioCtx.createGain();
+
+  osc.type = "sawtooth";
+  filter.type = "lowpass";
+
+  osc.connect(filter);
+  filter.connect(gain);
+  gain.connect(audioCtx.destination);
+
+  gain.gain.value = 0.2;
+
+  createNoise();
+  updateSound(x, y);
+  osc.start();
+}
+
+function updateSound(x, y) {
+  if (!osc) return;
+
+  const nx = x / canvas.width;
+  const ny = y / canvas.height;
+
+  osc.frequency.setTargetAtTime(
+    200 + nx * 800,
+    audioCtx.currentTime,
+    0.01
+  );
+
+  filter.frequency.setTargetAtTime(
+    300 + (1 - ny) * 2000,
+    audioCtx.currentTime,
+    0.01
+  );
+
+  if (isOnModel(x, y)) {
+    noiseGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.02);
+  } else {
+    noiseGain.gain.setTargetAtTime(0.15, audioCtx.currentTime, 0.02);
+  }
+}
+
+function stopSound() {
+  if (gain) {
+    gain.gain.exponentialRampToValueAtTime(
+      0.001,
+      audioCtx.currentTime + 0.05
+    );
+  }
+  if (noiseGain) {
+    noiseGain.gain.exponentialRampToValueAtTime(
+      0.001,
+      audioCtx.currentTime + 0.05
+    );
+  }
+  if (osc) osc.stop(audioCtx.currentTime + 0.05);
+  if (noise) noise.stop(audioCtx.currentTime + 0.05);
+
+  osc = null;
+}
+
+/* ===== 描画 ===== */
+canvas.addEventListener("pointerdown", e => {
+  audioCtx.resume();
+  drawing = true;
+  ctx.beginPath();
+  ctx.moveTo(e.offsetX, e.offsetY);
+  startSound(e.offsetX, e.offsetY);
+});
+
+canvas.addEventListener("pointermove", e => {
+  if (!drawing) return;
+  ctx.lineTo(e.offsetX, e.offsetY);
+  ctx.stroke();
+  updateSound(e.offsetX, e.offsetY);
+});
+
+function endDrawing() {
+  drawing = false;
+  stopSound();
+}
+
+canvas.addEventListener("pointerup", endDrawing);
+canvas.addEventListener("pointerleave", endDrawing);
+
+/* ===== ボタン ===== */
+document.getElementById("clearBtn").addEventListener("click", drawModelKanji);
+document.getElementById("nextBtn").addEventListener("click", pickRandomKanji);
+document.getElementById("gradeSelect").addEventListener("change", pickRandomKanji);
+
+/* ===== 初期化 ===== */
+pickRandomKanji();
+</script>
+
+</body>
+</html>
+''')
